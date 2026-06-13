@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -28,6 +29,7 @@ export default function ActivityDetail() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [resultModal, setResultModal] = useState<JoinResult | null>(null);
   const [soloModal, setSoloModal] = useState(false);
 
@@ -68,12 +70,14 @@ export default function ActivityDetail() {
   const my = activity.my_status;
   const alreadyJoined = my === "CONFIRMED";
   const isPending = my === "PENDING";
+  const canLeave = !isHost && !isPast && (isPending || alreadyJoined);
 
   let ctaLabel = "Gabung aktivitas";
   let ctaDisabled = false;
   let ctaVariant: "primary" | "muted" = "primary";
   if (isHost) { ctaLabel = "Kamu host activity ini"; ctaDisabled = true; ctaVariant = "muted"; }
   else if (isPast) { ctaLabel = "Sudah lewat"; ctaDisabled = true; ctaVariant = "muted"; }
+  else if (canLeave) { ctaLabel = "Batal ikut"; ctaDisabled = leaving; ctaVariant = "muted"; }
   else if (isPending) { ctaLabel = "Menunggu approval host"; ctaDisabled = true; ctaVariant = "muted"; }
   else if (alreadyJoined) { ctaLabel = "Kamu sudah bergabung"; ctaDisabled = true; ctaVariant = "muted"; }
   else if (activity.is_full) { ctaLabel = "Penuh"; ctaDisabled = true; ctaVariant = "muted"; }
@@ -94,8 +98,36 @@ export default function ActivityDetail() {
     }
   }
 
+  async function doLeave() {
+    setLeaving(true);
+    try {
+      await api.leaveActivity(activity!.id);
+      await load();
+      Alert.alert(
+        "Batal ikut aktivitas",
+        "Slotmu telah dilepas agar bisa digunakan orang lain.",
+      );
+    } catch (e) {
+      Alert.alert("Gagal batal ikut", (e as Error).message);
+    } finally {
+      setLeaving(false);
+    }
+  }
+
+  function confirmLeave() {
+    Alert.alert(
+      "Batal ikut aktivitas ini?",
+      "Slotmu akan dilepas agar bisa digunakan orang lain.",
+      [
+        { text: "Kembali", style: "cancel" },
+        { text: "Ya, batal ikut", onPress: doLeave, style: "destructive" },
+      ],
+    );
+  }
+
   function onJoinPress() {
-    if (ctaDisabled || joining) return;
+    if (ctaDisabled || joining || leaving) return;
+    if (canLeave) return void confirmLeave();
     setSoloModal(true); // tanya solo dulu, lalu join
   }
 
@@ -315,10 +347,10 @@ export default function ActivityDetail() {
         <Pressable
           testID="join-button"
           onPress={onJoinPress}
-          disabled={ctaDisabled || joining}
-          style={[styles.cta, ctaVariant === "muted" && styles.ctaMuted, (ctaDisabled || joining) && { opacity: 0.55 }]}
+          disabled={ctaDisabled || joining || leaving}
+          style={[styles.cta, ctaVariant === "muted" && styles.ctaMuted, (ctaDisabled || joining || leaving) && { opacity: 0.55 }]}
         >
-          {joining ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
+          {joining || leaving ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
             <Text style={[styles.ctaText, ctaVariant === "muted" && styles.ctaTextMuted]} numberOfLines={1}>{ctaLabel}</Text>
           )}
         </Pressable>

@@ -234,7 +234,8 @@ def _hydrate_detail(row: dict[str, Any], viewer_id: str | None) -> dict[str, Any
     row["solo_count"] = sum(1 for p in confirmed if p.get("joined_solo") is True)
 
     is_host = viewer_id == row["host_id"]
-    is_member = bool(viewer_id) and any(p["profile_id"] == viewer_id for p in parts)
+    my = next((p for p in parts if p["profile_id"] == viewer_id), None)
+    is_member = bool(my and my.get("status") == "CONFIRMED")
     if is_host or is_member:
         ids = [p["profile_id"] for p in confirmed]
         if ids:
@@ -242,14 +243,11 @@ def _hydrate_detail(row: dict[str, Any], viewer_id: str | None) -> dict[str, Any
             row["participants"] = profs
         else:
             row["participants"] = []
-        # viewer-spesific
-        my = next((p for p in parts if p["profile_id"] == viewer_id), None)
-        row["my_status"] = my["status"] if my else None
-        row["my_attendance"] = my.get("attendance_status") if my else None
     else:
         row["participants"] = []
-        row["my_status"] = None
-        row["my_attendance"] = None
+
+    row["my_status"] = my["status"] if my else None
+    row["my_attendance"] = my.get("attendance_status") if my else None
 
     if is_host:
         row["pending_requests"] = [
@@ -555,6 +553,38 @@ async def join_activity(aid: str, payload: JoinIn = JoinIn(), user=Depends(get_c
     except Exception as exc:
         logger.warning("rpc_join_activity failed: %s", exc)
         raise HTTPException(500, "Gagal memproses join")
+
+
+# --- leave -------------------------------------------------------------------
+@api.post("/activities/{aid}/leave")
+async def leave_activity(aid: str, user=Depends(get_current_user)) -> dict[str, str]:
+    _ensure_profile(user["id"], user.get("email"))
+    arow = sb.table("activities").select("starts_at, host_id").eq("id", aid).limit(1).execute().data
+    if not arow:
+        raise HTTPException(404, "Activity tidak ditemukan")
+
+    starts_at = datetime.fromisoformat(arow[0]["starts_at"].replace("Z", "+00:00"))
+    if datetime.now(timezone.utc) >= starts_at:
+        raise HTTPException(403, "Tidak bisa batal setelah aktivitas dimulai.")
+    if arow[0]["host_id"] == user["id"]:
+        raise HTTPException(403, "Host tidak bisa membatalkan keikutsertaan sebagai peserta.")
+
+    participant = sb.table("activity_participants").select("status").eq("activity_id", aid).eq("profile_id", user["id"]).limit(1).execute().data
+    if not participant:
+        raise HTTPException(403, "Hanya peserta bisa membatalkan keikutsertaan.")
+
+    status = participant[0]["status"]
+    if status == "CANCELLED":
+        raise HTTPException(status_code=409, detail="Kamu sudah membatalkan keikutsertaan.")
+    if status not in {"PENDING", "CONFIRMED"}:
+        raise HTTPException(403, "Status keikutsertaan tidak bisa dibatalkan.")
+
+    res = sb.table("activity_participants").update({"status": "CANCELLED"})
+    res = res.eq("activity_id", aid).eq("profile_id", user["id"]).eq("status", status).execute()
+    if not res.data:
+        raise HTTPException(status_code=409, detail="Kamu sudah membatalkan keikutsertaan.")
+
+    return {"status": "cancelled"}
 
 
 # --- approval (host only) ----------------------------------------------------

@@ -1,9 +1,17 @@
 """CircleUp Backend Tests — Pytest"""
 import os
 import requests
+import time
+import uuid
 from datetime import datetime, timezone, timedelta
 
-BASE = os.environ.get("EXPO_PUBLIC_BACKEND_URL", "https://activity-filter-beta.preview.emergentagent.com").rstrip("/")
+if "EXPO_PUBLIC_BACKEND_URL" not in os.environ:
+    raise RuntimeError("EXPO_PUBLIC_BACKEND_URL must be set for backend tests")
+BASE = os.environ["EXPO_PUBLIC_BACKEND_URL"].rstrip("/")
+if "SUPABASE_URL" not in os.environ or "SUPABASE_ANON_KEY" not in os.environ:
+    raise RuntimeError("SUPABASE_URL and SUPABASE_ANON_KEY must be set for backend tests")
+SUPABASE_URL = os.environ["SUPABASE_URL"]
+SUPABASE_ANON_KEY = os.environ["SUPABASE_ANON_KEY"]
 API = f"{BASE}/api"
 
 
@@ -235,3 +243,233 @@ class TestJoin:
         assert r2.status_code == 200
         out2 = r2.json()
         assert out2.get("status") in ("already_joined", "already_requested", "duplicate"), f"Second join: {out2}"
+
+
+class TestLeaveActivity:
+    def _create_activity(self, api, headers, approval_mode="OPEN", starts_at=None):
+        payload = {
+            "title": f"TEST_Leave_{uuid.uuid4().hex[:8]}",
+            "description": "Test leave activity",
+            "starts_at": (starts_at or (datetime.now(timezone.utc) + timedelta(days=3))).isoformat(),
+            "location": "Test Location",
+            "primary_category": "social",
+            "subcategory": "coffee-talk",
+            "capacity": 2,
+            "price_amount": 0,
+            "currency": "IDR",
+            "payment_type": "FREE",
+            "vibe_tags": ["santai"],
+            "energy_level": "chill",
+            "arrival_tip": "Cari di pojok",
+            "is_newcomer_friendly": True,
+            "approval_mode": approval_mode,
+        }
+        r = api.post(f"{API}/activities", json=payload, headers=headers)
+        assert r.status_code == 201, r.text
+        return r.json()
+
+    def _register_user(self):
+        supabase_url = SUPABASE_URL
+        supabase_anon_key = SUPABASE_ANON_KEY
+        if not supabase_url or not supabase_anon_key:
+            raise RuntimeError("SUPABASE_URL and SUPABASE_ANON_KEY must be set for backend tests")
+        email = f"test_leave_{uuid.uuid4().hex[:8]}@circleup.test"
+        password = "TestUser#2026"
+        r = requests.post(
+            f"{supabase_url}/auth/v1/signup",
+            headers={"apikey": supabase_anon_key, "Content-Type": "application/json"},
+            json={"email": email, "password": password},
+            timeout=20,
+        )
+        r.raise_for_status()
+        data = r.json()
+        token = data.get("access_token")
+        if not token:
+            r = requests.post(
+                f"{SUPABASE_URL}/auth/v1/token?grant_type=password",
+                headers={"apikey": SUPABASE_ANON_KEY, "Content-Type": "application/json"},
+                json={"email": email, "password": password},
+            )
+            r.raise_for_status()
+            token = r.json().get("access_token")
+        assert token, "failed to create second test user"
+        return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    def test_confirmed_participant_can_leave(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN")
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+        out = r.json()
+        assert out.get("status") in ("joined", "confirmed", "ok")
+
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=new_user["headers"])
+        assert leave.status_code == 200
+        assert leave.json().get("status") == "cancelled"
+
+        detail = api.get(f"{API}/activities/{activity['id']}", headers=new_user["headers"]).json()
+        assert detail["my_status"] == "CANCELLED"
+        assert detail["participant_count"] == 0
+        assert detail["is_full"] is False
+
+        me = api.get(f"{API}/me/activities", params={"role": "participant"}, headers=new_user["headers"]).json()
+        assert activity["id"] not in [item["id"] for item in me]
+
+    def test_pending_participant_can_leave(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="REQUIRES_APPROVAL")
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+        out = r.json()
+        assert out.get("status") == "pending_approval"
+
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=new_user["headers"])
+        assert leave.status_code == 200
+        assert leave.json().get("status") == "cancelled"
+
+        detail = api.get(f"{API}/activities/{activity['id']}", headers=new_user["headers"]).json()
+        assert detail["my_status"] == "CANCELLED"
+        assert detail["participant_count"] == 0
+
+    def test_cancelled_participant_cannot_leave_again(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN")
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=new_user["headers"])
+        assert leave.status_code == 200
+
+        retry = api.post(f"{API}/activities/{activity['id']}/leave", headers=new_user["headers"])
+        assert retry.status_code == 409
+        assert "sudah membatalkan" in retry.json().get("detail", "")
+
+    def test_rejected_participant_cannot_leave(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="REQUIRES_APPROVAL")
+        join = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert join.status_code == 200
+        target_id = api.get(f"{API}/me/profile", headers=new_user["headers"]).json()["id"]
+
+        reject = api.post(
+            f"{API}/activities/{activity['id']}/decide",
+            headers=sarah_headers,
+            json={"profile_id": target_id, "decision": "reject"},
+        )
+        assert reject.status_code == 200
+        assert reject.json().get("status") == "rejected"
+
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=new_user["headers"])
+        assert leave.status_code == 403
+
+    def test_host_cannot_use_participant_leave(self, api, sarah_headers):
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN")
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=sarah_headers)
+        assert leave.status_code == 403
+        assert "Host tidak bisa" in leave.json().get("detail", "")
+
+    def test_participant_cannot_leave_after_activity_starts(self, api, sarah_headers, new_user):
+        starts_at = (datetime.now(timezone.utc) + timedelta(seconds=6)).isoformat()
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN", starts_at=starts_at)
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+        time.sleep(7)
+
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=new_user["headers"])
+        assert leave.status_code == 403
+        assert "setelah aktivitas dimulai" in leave.json().get("detail", "")
+
+    def test_cancelled_row_excluded_from_solo_count_and_capacity(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN")
+        r = api.post(
+            f"{API}/activities/{activity['id']}/join",
+            headers=new_user["headers"],
+            json={"joined_solo": True},
+        )
+        assert r.status_code == 200
+
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=new_user["headers"])
+        assert leave.status_code == 200
+
+        detail = api.get(f"{API}/activities/{activity['id']}", headers=new_user["headers"]).json()
+        assert detail["participant_count"] == 0
+        assert detail["solo_count"] == 0
+        assert detail["is_full"] is False
+
+    def test_cancelled_participant_receives_empty_roster(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN")
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=new_user["headers"])
+        assert leave.status_code == 200
+
+        detail = api.get(f"{API}/activities/{activity['id']}", headers=new_user["headers"]).json()
+        assert detail["my_status"] == "CANCELLED"
+        assert detail["participants"] == []
+
+    def test_pending_participant_cannot_see_confirmed_roster(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="REQUIRES_APPROVAL")
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+        assert r.json().get("status") == "pending_approval"
+
+        detail = api.get(f"{API}/activities/{activity['id']}", headers=new_user["headers"]).json()
+        assert detail["my_status"] == "PENDING"
+        assert detail["participants"] == []
+
+    def test_confirmed_participant_can_see_roster(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN")
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+        assert r.json().get("status") in ("joined", "confirmed", "ok")
+
+        detail = api.get(f"{API}/activities/{activity['id']}", headers=new_user["headers"]).json()
+        assert detail["my_status"] == "CONFIRMED"
+        assert isinstance(detail["participants"], list)
+        assert any(p["id"] == api.get(f"{API}/me/profile", headers=new_user["headers"]).json()["id"] for p in detail["participants"])
+
+    def test_host_can_still_see_roster(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN")
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+
+        new_profile = api.get(f"{API}/me/profile", headers=new_user["headers"]).json()
+        detail = api.get(f"{API}/activities/{activity['id']}", headers=sarah_headers).json()
+        assert detail["pending_requests"] == []
+        assert isinstance(detail["participants"], list)
+        assert len(detail["participants"]) >= 1
+        assert any(p["id"] == new_profile["id"] for p in detail["participants"])
+
+    def test_unauthenticated_leave_is_rejected(self, api, new_user):
+        activity = api.post(
+            f"{API}/activities",
+            json={
+                "title": f"TEST_Leave_{uuid.uuid4().hex[:8]}",
+                "description": "Test leave unauthenticated",
+                "starts_at": (datetime.now(timezone.utc) + timedelta(days=3)).isoformat(),
+                "location": "Test Location",
+                "primary_category": "social",
+                "subcategory": "coffee-talk",
+                "capacity": 2,
+                "price_amount": 0,
+                "currency": "IDR",
+                "payment_type": "FREE",
+                "vibe_tags": ["santai"],
+                "energy_level": "chill",
+                "arrival_tip": "Cari di pojok",
+                "is_newcomer_friendly": True,
+                "approval_mode": "OPEN",
+            },
+            headers=sarah_headers,
+        )
+        assert activity.status_code == 201
+        aid = activity.json()["id"]
+
+        leave = api.post(f"{API}/activities/{aid}/leave")
+        assert leave.status_code == 401
+
+    def test_user_cannot_cancel_another_participant(self, api, sarah_headers, new_user):
+        activity = self._create_activity(api, sarah_headers, approval_mode="OPEN")
+        r = api.post(f"{API}/activities/{activity['id']}/join", headers=new_user["headers"])
+        assert r.status_code == 200
+
+        other_headers = self._register_user()
+        leave = api.post(f"{API}/activities/{activity['id']}/leave", headers=other_headers)
+        assert leave.status_code == 403
+        assert "Hanya peserta" in leave.json().get("detail", "")

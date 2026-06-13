@@ -144,6 +144,11 @@ export const api = {
       body: JSON.stringify({ joined_solo: joinedSolo }),
     }),
 
+  leaveActivity: (id: string) =>
+    request<{ status: string }>(`/activities/${id}/leave`, {
+      method: "POST",
+    }),
+
   decideRequest: (id: string, profileId: string, decision: "approve" | "reject") =>
     request<{ status: string }>(`/activities/${id}/decide`, {
       method: "POST",
