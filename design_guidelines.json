@@ -1,0 +1,160 @@
+{
+  "app_name": "CircleUp",
+  "personality": "3 Editorial structure with 8 Hand-Drawn / Journal warmth",
+  "personality_one_liner": "A warm, trustworthy, and premium community discovery platform designed for introverts, balancing editorial clarity with human-centered tactile warmth.",
+  "color": {
+    "surface": "#FDFBF7",
+    "onSurface": "#2B2927",
+    "surfaceSecondary": "#FFFFFF",
+    "onSurfaceSecondary": "#2B2927",
+    "surfaceTertiary": "#F3EFEA",
+    "onSurfaceTertiary": "#4A4643",
+    "surfaceInverse": "#2B2927",
+    "onSurfaceInverse": "#FDFBF7",
+    "brand": "#C25E4A",
+    "brandPrimary": "#C25E4A",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#D88C7D",
+    "onBrandSecondary": "#2B2927",
+    "brandTertiary": "#F4E3DF",
+    "onBrandTertiary": "#8A3D2D",
+    "success": "#446C56",
+    "onSuccess": "#FFFFFF",
+    "warning": "#C78B38",
+    "onWarning": "#FFFFFF",
+    "error": "#A13B3B",
+    "onError": "#FFFFFF",
+    "info": "#4A687A",
+    "onInfo": "#FFFFFF",
+    "border": "#E8E3DD",
+    "borderStrong": "#C2BDB6",
+    "divider": "#E8E3DD"
+  },
+  "typography": {
+    "displayFontFamily": "Instrument Serif",
+    "textFontFamily": "Plus Jakarta Sans",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous vertical breathing room for editorial feel, balanced by distinct structural boundaries for activity cards.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "1",
+  "navigation": "bottom_tabs",
+  "icon_set": "Feather",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": [
+      "Use for sticky bottom CTA on Event Details.",
+      "Use for the sticky top chip filter row when scrolled underneath.",
+      "Use for bottom tab bar to create premium depth."
+    ],
+    "dont's": [
+      "Do not use on activity cards.",
+      "Do not use on form inputs or journal emoji pickers."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "HomeFeed",
+      "purpose": "A welcoming, easily scannable list of trusted activities for the user to join.",
+      "states": {
+        "loading": "Skeleton cards with subtle pulse, avoiding plain spinners.",
+        "empty": "Warm illustration + 'Belum ada aktivitas di dekatmu' + CTA to create one.",
+        "error": "Readable text 'Gagal memuat aktivitas' + Retry button in brand primary."
+      },
+      "layout": "Sticky header with glassmorphism containing a strictly horizontal, single-row chip filter (flexShrink:0, 36pt height, 56pt row). The date filters must include: Hari ini, Besok, Akhir pekan, Minggu ini, Pilih tanggal (opens bottom sheet). Activity cards below must be minimal: Hero image on top (with gradient scrim), Max 4 social signals (newcomer/come-alone, vibe, host-style-trust, quiet/chill/social), and clean utility info (date/time/location/price) separated visually. No bloated text. Show 'Simulasi \u2014 belum aktif di beta' as a muted, small badge where needed."
+    },
+    {
+      "name": "ActivityDetail",
+      "purpose": "A premium, editorial-style breakdown of an activity's vibe and details to build trust.",
+      "states": {
+        "loading": "Hero skeleton and text placeholder blocks.",
+        "empty": "N/A",
+        "error": "Error loading details + back button."
+      },
+      "layout": "Structured in clean vertical sections: 1. Hero image (edge-to-edge with back button and share icon). 2. Title & What/When/Where utility block. 3. Host Card (Avatar, Name, hosted count, verified status). 4. Vibe & energy (social signals). 5. Pricing & 'Simulasi' badge for trust features. 6. Participants preview. 7. Sticky Join CTA anchored at the bottom (using glassmorphism). Display Instrument Serif for the Hero Title."
+    },
+    {
+      "name": "PostEventJournaling",
+      "purpose": "A highly personal, low-friction reflection step post-activity.",
+      "states": {
+        "loading": "Submit button shows spinner.",
+        "empty": "N/A",
+        "error": "Toast or inline error if submission fails."
+      },
+      "layout": "Extremely clean, non-corporate layout. Central prominent emoji picker (single choice), one text input for a single descriptive word, and a friendly toggle switch 'Mau ulang seperti ini lagi?'. Ample whitespace, giving it a physical journal feel."
+    },
+    {
+      "name": "MyActivities",
+      "purpose": "Dashboard for users to manage their joined and hosted events.",
+      "states": {
+        "loading": "Skeleton list.",
+        "empty": "Warm empty state showing 'Belum ada aktivitas' depending on tab.",
+        "error": "Retry state."
+      },
+      "layout": "Two tabs: 'Sebagai peserta' / 'Sebagai host'. Vertical list of minimal activity cards. Past events shown with dimmed opacity or past-state styling."
+    }
+  ],
+  "images": {
+    "hero_coffee": {
+      "url": "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MjJ8MHwxfHNlYXJjaHwxfHxjb2ZmZWUlMjBzaG9wJTIwbWVldHVwfGVufDB8fHx8MTc4MTMyOTk2MXww&ixlib=rb-4.1.0&q=85",
+      "alt": "People holding coffee cups at a meetup"
+    },
+    "hero_boardgames": {
+      "url": "https://images.unsplash.com/photo-1677188010559-0667a1ed33a0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1ODR8MHwxfHNlYXJjaHwxfHxmcmllbmRzJTIwcGxheWluZyUyMGJvYXJkJTIwZ2FtZXN8ZW58MHx8fHwxNzgxMzI5OTYxfDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Friends playing board games"
+    },
+    "hero_hiking": {
+      "url": "https://images.unsplash.com/photo-1551632811-561732d1e306?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2ODl8MHwxfHNlYXJjaHwxfHxncm91cCUyMGhpa2luZ3xlbnwwfHx8fDE3ODEzMjk5NjF8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Group of people hiking"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Design Identity: Use Personality '3 Editorial structure with 8 Hand-Drawn / Journal warmth'. Colors are earthy, warm off-whites and terracottas to build a sense of Indonesian hospitality and trust. Do not use AI-slop purples or blues.",
+    "Typography: Use 'Instrument Serif' strictly for Hero/Display titles and 'Plus Jakarta Sans' for all body, UI, and utility text.",
+    "Activity Cards: Enforce a strict max of 4 social signals per card (newcomer-friendly, vibe, host-trust, quiet/social). Do not bloat cards with excessive text. Date, time, location, and price should be formatted as clean utility info.",
+    "Horizontal Chips: Implement a single horizontal scrolling row for filters. Chips must have `flexShrink: 0`, height of 36pt, within a 56pt row. Selected states change color/border only, not size. Ensure specific date filters (Hari ini, Besok, Akhir pekan, Minggu ini, Pilih tanggal) are present.",
+    "Simulasi Badges: All trust/escrow/GPS/KTP features must be displayed with a muted badge reading 'Simulasi \u2014 belum aktif di beta'. Ensure it's legible but does not scream for attention.",
+    "Detail Screen: Break the Activity Detail into distinct sections (Hero, Host, Utilities, Vibe, Pricing, Participants) instead of a monolithic wall of text. The 'Join' CTA must be a sticky bottom element using glassmorphism.",
+    "Post-event Journaling: Make this feel like a lightweight emotional check-in (1 emoji, 1 word, 1 toggle). Avoid standard multi-step survey UI.",
+    "Vector Icons: Use only `@expo/vector-icons` (Feather). Emojis are banned in the system UI except specifically inside the Journaling emoji picker."
+  ],
+  "haptics": {
+    "tab_press": "light",
+    "chip_select": "light",
+    "join_button_press": "medium",
+    "journal_toggle": "light",
+    "bottom_sheet_open": "light"
+  }
+}
